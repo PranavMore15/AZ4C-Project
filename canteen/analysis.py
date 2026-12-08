@@ -1,6 +1,3 @@
-"""Part A: clean the canteen's orders and answer the manager's questions."""
-from __future__ import annotations
-
 import csv
 from datetime import datetime
 from pathlib import Path
@@ -8,124 +5,130 @@ from pathlib import Path
 PAYMENTS = ("cash", "upi", "card")
 
 
-def load_menu(path: str | Path) -> dict[str, dict]:
-    """The menu as {item: {"category": str, "price": float}}. Done for you."""
+def load_menu(path):
     with open(path, newline="", encoding="utf-8") as f:
         return {r["item"]: {"category": r["category"], "price": float(r["price"])} for r in csv.DictReader(f)}
 
 
-def load_orders(path: str | Path) -> list[dict]:
+def load_orders(path):
     f = open(path, newline="", encoding="utf-8")
     data = list(csv.DictReader(f))
     f.close()
     return data
 
 
-def clean(rows: list[dict], menu: dict[str, dict]) -> list[dict]:
-    res = []
-    seen = []
-    m_keys = {}
+def clean(rows, menu):
+    m_map = {}
     for k in menu:
-        m_keys[k.lower()] = k
+        m_map[" ".join(k.split()).lower()] = k
 
+    seen = set()
+    out = []
     for r in rows:
-        oid = r.get("order_id", "")
-        if oid in seen:
+        oid = str(r.get("order_id") or "").strip()
+        if oid == "" or oid in seen:
             continue
-        seen.append(oid)
+        seen.add(oid)
 
-        ts_str = str(r.get("timestamp", "")).strip()
-        ts = None
-        try:
-            ts = datetime.strptime(ts_str, "%Y-%m-%d %H:%M")
-        except Exception:
+        raw_ts = r.get("timestamp")
+        if type(raw_ts) is not str:
+            continue
+        raw_ts = raw_ts.strip()
+        if not raw_ts:
+            continue
+        dt = None
+        for fmt in ("%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M"):
             try:
-                ts = datetime.strptime(ts_str, "%d/%m/%Y %H:%M")
-            except Exception:
-                ts = None
-        if ts is None:
+                dt = datetime.strptime(raw_ts, fmt)
+                break
+            except ValueError:
+                pass
+        if dt is None:
             continue
 
-        q_raw = r.get("qty", "")
-        try:
-            q = int(float(q_raw))
-        except Exception:
+        raw_q = r.get("qty")
+        q = None
+        if type(raw_q) is bool:
             continue
-        if q <= 0:
-            continue
-
-        it_raw = str(r.get("item", "")).strip()
-        while "  " in it_raw:
-            it_raw = it_raw.replace("  ", " ")
-        it = m_keys.get(it_raw.lower())
-        if it is None:
-            continue
-
-        p = str(r.get("payment", "")).strip().lower()
-        if p == "cash":
-            pay = "cash"
-        elif p == "upi":
-            pay = "upi"
-        elif p == "card":
-            pay = "card"
-        else:
+        elif type(raw_q) is int:
+            if raw_q > 0:
+                q = raw_q
+        elif type(raw_q) is str:
+            s = raw_q.strip()
+            if s.isascii() and s.isdigit():
+                if int(s) > 0:
+                    q = int(s)
+        if q is None:
             continue
 
-        res.append({
+        nm = " ".join(str(r.get("item") or "").split()).lower()
+        if nm not in m_map:
+            continue
+        real_item = m_map[nm]
+
+        pay = str(r.get("payment") or "").strip().lower()
+        if pay not in PAYMENTS:
+            continue
+
+        out.append({
             "order_id": oid,
-            "ts": ts,
-            "student_id": str(r.get("student_id", "")),
-            "item": it,
+            "ts": dt,
+            "student_id": str(r.get("student_id") or "").strip(),
+            "item": real_item,
             "qty": q,
             "payment": pay,
-            "price": float(menu[it]["price"]),
+            "price": float(menu[real_item]["price"]),
         })
-    return res
+    return out
 
 
-def total_revenue(orders: list[dict]) -> float:
-    s = 0.0
-    for o in orders:
-        s = s + o["qty"] * o["price"]
-    return round(s, 2)
+def total_revenue(orders):
+    tot = 0.0
+    for x in orders:
+        tot = tot + x["qty"] * x["price"]
+    return round(tot, 2)
 
 
-def top_items(orders: list[dict], n: int = 3) -> list[tuple[str, int]]:
-    d = {}
-    for o in orders:
-        if o["item"] in d:
-            d[o["item"]] = d[o["item"]] + o["qty"]
-        else:
-            d[o["item"]] = o["qty"]
-    arr = list(d.items())
-    arr.sort(key=lambda x: x[1], reverse=True)
+def top_items(orders, n=3):
+    if n <= 0:
+        return []
+    c = {}
+    for x in orders:
+        it = x["item"]
+        if it not in c:
+            c[it] = 0
+        c[it] += x["qty"]
+    arr = list(c.items())
+    arr.sort(key=lambda z: (-z[1], z[0]))
     return arr[:n]
 
 
-def busiest_hour(orders: list[dict]) -> int:
+def busiest_hour(orders):
     if len(orders) == 0:
-        return 0
+        raise ValueError("empty")
     h = {}
-    for o in orders:
-        hr = o["ts"].hour
-        if hr in h:
-            h[hr] += 1
-        else:
-            h[hr] = 1
-    best_h = 0
+    for x in orders:
+        hr = x["ts"].hour
+        if hr not in h:
+            h[hr] = 0
+        h[hr] += 1
+    best_h = None
     best_c = -1
-    for k in h:
-        if h[k] > best_c:
-            best_c = h[k]
-            best_h = k
+    for hr in sorted(h.keys()):
+        if h[hr] > best_c:
+            best_c = h[hr]
+            best_h = hr
     return best_h
 
 
-def revenue_by_day(orders: list[dict]) -> dict[str, float]:
-    out = {}
-    for o in orders:
-        day = o["ts"].strftime("%Y-%m-%d")
-        if day not in out:
-            out[day] = 0.0
-        out[day] = round(out[day] + o["qty"] * o["price"], 2)
-    return out
+def revenue_by_day(orders):
+    d = {}
+    for x in orders:
+        k = x["ts"].strftime("%Y-%m-%d")
+        if k not in d:
+            d[k] = 0.0
+        d[k] += x["qty"] * x["price"]
+    res = {}
+    for k in sorted(d.keys()):
+        res[k] = round(d[k], 2)
+    return res
