@@ -37,11 +37,11 @@ Historical billing exports cannot be used directly because they contain duplicat
 AZ4C-CAMPUS-L1-canteen-starter/
 ├── .gitignore               # Excludes canteen.db, generated CSVs, .venv/, caches
 ├── conftest.py              # Adds repository root to sys.path for pytest
+├── EXECUTION_GUIDE.md       # Step-by-step commands to run and verify the project
 ├── PROJECT_ANALYSIS.md      # Initial starter inspection and development plan
 ├── README.md                # Project documentation and submission notes
 ├── RESEARCH.md              # Empirical forecasting comparison and experimental results
 ├── requirements.txt         # Third-party Python dependencies
-├── VIDEO_SCRIPT.md          # 3–5 minute presentation script
 ├── api/
 │   ├── __init__.py
 │   └── app.py               # Part C: FastAPI endpoints (/summary, /items/{name})
@@ -166,7 +166,7 @@ On the generated candidate dataset (`2026-07-08` to `2026-09-01`, 56 days):
 AI coding assistance (Antigravity / Gemini) was used as a development and mentoring aid during this assignment for:
 - Reviewing the starter codebase requirements and planning edge cases,
 - Drafting and refactoring Python functions, SQL queries, FastAPI endpoints, and unit tests,
-- Structuring and proofreading `PROJECT_ANALYSIS.md`, `RESEARCH.md`, `README.md`, and `VIDEO_SCRIPT.md`.
+- Structuring and proofreading `PROJECT_ANALYSIS.md`, `RESEARCH.md`, and `README.md`.
 
 All generated code, SQL queries, forecasting benchmarks, and documentation metrics were executed and verified directly against the local Python environment and generated dataset.
 

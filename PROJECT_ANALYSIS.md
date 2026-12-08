@@ -158,5 +158,5 @@ Required queries:
 6. Implement **Part D** (`canteen/forecast.py`) and record real experimental metrics in `RESEARCH.md`.
 7. Write thorough unit tests in `tests/test_canteen.py` (preserving `tests/test_sample.py`) and run `python -m pytest -v`.
 8. Optionally implement **Part C** (`api/app.py`) if time permits after all required parts and tests pass.
-9. Finalize `README.md`, `requirements.txt`, and `VIDEO_SCRIPT.md`, verify git status and cleanliness, and await user confirmation before any GitHub publishing.
+9. Finalize `README.md` and `requirements.txt`, verify git status and cleanliness, and await user confirmation before any GitHub publishing.
 
