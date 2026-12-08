@@ -1,0 +1,10 @@
+canteen.db
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+venv/
+data/orders.csv
+data/menu.csv
+.env
+scratch/
