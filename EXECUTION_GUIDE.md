@@ -34,7 +34,7 @@ python data/generate.py --me your.email@example.com
 ```powershell
 python -m pytest -v
 ```
-- **What it does:** Runs all 17 tests across `tests/test_sample.py` and `tests/test_canteen.py` to verify data cleaning, summary KPIs, SQL queries, 7-day forecasting, and API endpoints.
+- **What it does:** Runs the tests across `tests/test_sample.py` and `tests/test_canteen.py`.
 
 ---
 

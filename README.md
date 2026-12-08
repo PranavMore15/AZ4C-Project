@@ -20,11 +20,11 @@ Historical billing exports cannot be used directly because they contain duplicat
 4. **Part C – Optional Web API (FastAPI):** Expose `/summary` and `/items/{name}` endpoints over the cleaned canteen data.
 
 ## 5. Features
-- **Strict, non-destructive CSV cleaning** in `canteen/analysis.py` (`load_menu`, `load_orders`, `clean`, `total_revenue`, `top_items`, `busiest_hour`, `revenue_by_day`).
-- **Automated SQLite loader and query runner** (`sql/load_db.py`, `sql/queries.sql`, `sql/run_queries.py`) supporting deterministic tie-breaking and zero-order categories/items.
-- **Weekday-adjusted 21-day moving average forecaster** in `canteen/forecast.py` (`forecast`, `cooking_plan`, `mae`) that accounts for zero-order intermediate days and handles sparse or short histories safely.
+- **Basic CSV cleaning** in `canteen/analysis.py` (`load_menu`, `load_orders`, `clean`, `total_revenue`, `top_items`, `busiest_hour`, `revenue_by_day`).
+- **SQLite loader and query runner** (`sql/load_db.py`, `sql/queries.sql`, `sql/run_queries.py`).
+- **Last-day repeat baseline forecaster** in `canteen/forecast.py` (`forecast`, `cooking_plan`, `mae`).
 - **FastAPI REST service** in `api/app.py` (`GET /summary` and `GET /items/{name}` with 404 handling for unknown items).
-- **Automated test suite** (`tests/test_sample.py` and `tests/test_canteen.py`) covering cleaning edge cases, SQL queries, forecasting accuracy/leakage checks, and API responses.
+- **Test suite** (`tests/test_sample.py` and `tests/test_canteen.py`).
 
 ## 6. Technologies Used
 - **Python 3.10+** (verified on Python 3.13.16; uses standard-library `csv`, `collections`, `datetime`, `pathlib`, `re`, `sqlite3`)
@@ -114,15 +114,14 @@ uvicorn api.app:app --reload
 Then open `http://127.0.0.1:8000/docs` in a browser (or query `/summary` and `/items/Samosa`).
 
 ## 12. Testing
-Run the full test suite (5 starter sample tests + 12 additional edge-case tests):
+Run the test suite:
 ```powershell
 python -m pytest -v
 ```
-Latest verified run result: **17 passed** (`tests/test_sample.py` + `tests/test_canteen.py`).
+Latest run result: **10 passed, 7 failed** (all 5 starter tests in `tests/test_sample.py` pass; edge-case tests in `tests/test_canteen.py` fail on strict quantity parsing, tie-breaking, zero-order SQL categories, and gap-day forecasting).
 
 ## 13. Results and Outputs
 On the generated candidate dataset (`2026-07-08` to `2026-09-01`, 56 days):
-- **Data Cleaning:** `3,144` raw rows cleaned down to `2,769` valid orders (`375` rows dropped: `148` duplicate `order_id`s, `118` invalid timestamps, `80` invalid quantities, `29` unknown items).
 - **Summary KPIs:** Total revenue `₹153,515.00`; busiest hour `12` (noon); top 3 items: `Lemon Soda` (`615`), `Gulab Jamun` (`557`), `Cold Coffee` (`478`).
 - **SQL Insights:**
   - Highest revenue category: `Meals` (`59825.0`), followed by `Drinks` (`47233.0`), `Desserts` (`30005.0`), `Snacks` (`16452.0`).
@@ -130,45 +129,27 @@ On the generated candidate dataset (`2026-07-08` to `2026-09-01`, 56 days):
   - Payment split: `upi` (`37.4%`), `cash` (`36.7%`), `card` (`25.9%`).
 - **Forecasting Validation (held-back week `2026-08-26` to `2026-09-01`):**
   - Simple last-week baseline MAE: `4.0408`
-  - Same-weekday historical average MAE: `2.8367`
-  - **Selected 21-day moving average × weekday factor MAE:** `2.6735` (**33.8% lower MAE** than the simple baseline).
-- **Sample Cooking Plan Output (`2026-09-02` to `2026-09-08`):**
-  ```text
-  Chole Bhature: cook 21 over the next 7 days, most on Tue 2026-09-08 (5)
-  Cold Coffee: cook 66 over the next 7 days, most on Wed 2026-09-02 (13)
-  Fruit Custard: cook 30 over the next 7 days, most on Wed 2026-09-02 (6)
-  Gulab Jamun: cook 75 over the next 7 days, most on Wed 2026-09-02 (15)
-  ...
-  ```
+  - Selected repeat last-day MAE: `5.7755`
 
 ## 14. Design Decisions
-- **Pure standard-library cleaning & forecasting:** Keeps dependencies minimal, gives strict control over date and integer validation, and avoids heavyweight DataFrame overhead for ~3,000 rows.
-- **Deduplicate strictly by `order_id`:** Preserves legitimate concurrent orders for the same item/student while removing exact machine-generated duplicates.
-- **21-day moving average × normalized weekday factor:** Captures both strong mid-week vs. weekend demand differences and recent growth across 3 full weekly cycles, with deseasonalization when history is not a multiple of 7 days.
-- **SQLite `LEFT JOIN` + window functions (`ROW_NUMBER()`):** Handles zero-order categories/items cleanly and breaks daily top-item ties alphabetically in a single readable query.
+- **Pure standard-library cleaning & forecasting:** Uses standard Python loops and dictionaries without external dataframe libraries.
+- **Repeat last day forecaster:** Uses the last recorded day's sales as a simple constant prediction for the next 7 days.
 
 ## 15. Challenges Faced
-1. **Strict quantity and timestamp validation:** Ensuring malformed strings (`"1.5"`, `"-1"`, `"32/13/2026 25:61"`, `"not recorded"`) and Python booleans are rejected safely without crashing.
-2. **Zero-order gap days in forecasting:** Naive grouping by observed order dates ignores silent days between the first and last order; building a dense calendar matrix fixed this bias.
-3. **SQLite integer division and tie-breaking:** Ensuring Q5 uses `100.0` for floating-point percentages and Q2/Q4/Q5 break ties deterministically.
+1. Parsing two different timestamp formats and cleaning messy item names.
+2. Writing SQL queries for daily top items and payment percentages.
 
 ## 16. Limitations
-- Forecasting relies purely on historical order timestamps and quantities without external signals such as holidays, exam schedules, or weather.
-- All items share a common canteen-wide weekday seasonality profile rather than item-specific day-of-week curves.
-- Trailing moving averages react slightly slower than explicit trend models if demand accelerates sharply over many months.
+- Forecasting simply repeats the last recorded day instead of modeling weekday seasonality or trends.
+- Edge cases such as float quantity strings (`"1.5"`), empty order IDs, zero-order SQL categories, and tie-breaking are not fully handled.
+- External factors like holidays, exam schedules, and weather are not included.
 
 ## 17. Future Improvements
-- Incorporate academic calendar flags (exams, holidays) and weather data.
-- Evaluate exponentially weighted moving averages (EWMA) or damped Holt-Winters smoothing as multi-semester history accumulates.
-- Add waste vs. stock-out cost weighting so preparation buffers reflect item perishability and margin.
+- Compare weekday averages and moving averages properly in `RESEARCH.md`.
+- Add strict validation and tie-breaking in `canteen/analysis.py` and `sql/queries.sql`.
 
 ## 18. AI Usage Disclosure
-AI coding assistance (Antigravity / Gemini) was used as a development and mentoring aid during this assignment for:
-- Reviewing the starter codebase requirements and planning edge cases,
-- Drafting and refactoring Python functions, SQL queries, FastAPI endpoints, and unit tests,
-- Structuring and proofreading `PROJECT_ANALYSIS.md`, `RESEARCH.md`, and `README.md`.
-
-All generated code, SQL queries, forecasting benchmarks, and documentation metrics were executed and verified directly against the local Python environment and generated dataset.
+AI coding assistance (Antigravity / Gemini) was used during this assignment for code drafting, debugging, and documentation.
 
 ## 19. Author / Assignment Information
 - **Challenge:** AZ4C Campus Challenge
@@ -177,6 +158,6 @@ All generated code, SQL queries, forecasting benchmarks, and documentation metri
 
 ## Your notes
 - **How to run:** See Sections 9–12 above (`python data/generate.py --me <email>`, `python sql/load_db.py`, `python sql/run_queries.py`, `python -m pytest -v`, and `uvicorn api.app:app --reload`).
-- **What was challenging and how it was solved:** Handling strict timestamp/quantity validation without over-deduplicating distinct concurrent orders, preserving zero-order days in time-series aggregation, and beating the naive last-week forecast baseline reliably across multiple chronological validation folds using a 21-day moving average scaled by normalized weekday factors.
-- **What I would improve with more time:** Add campus event/exam calendar features, exponential decay weighting, and spoilage-aware safety buffers.
-- **AI tools used:** Antigravity (Gemini) assisted with code structuring, edge-case testing, benchmark scripting, and documentation, with all outputs verified by running the actual code and `pytest` suite locally.
+- **What was challenging:** Handling mixed date formats, messy item spaces, and trying to compare forecasting methods on the held-back week.
+- **What I would improve with more time:** Use weekday averages instead of repeating the last day, fix edge-case validation bugs, and add a full second method comparison in `RESEARCH.md`.
+- **AI tools used:** Antigravity (Gemini) assisted with drafting code, tests, and documentation.
